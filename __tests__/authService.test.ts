@@ -17,8 +17,9 @@ describe('authService e persistência simulada com AsyncStorage', () => {
     const storedToken = await AsyncStorage.getItem('@sorveteria:auth_token');
     expect(storedToken).toBe(session.token);
 
-    const restoredUser = await authService.restoreSession(storedToken!);
-    expect(restoredUser.email).toBe('gerente@sorveteria.com');
+    const restoredSession = await authService.restoreSession(storedToken!);
+    expect(restoredSession.user.email).toBe('gerente@sorveteria.com');
+    expect(restoredSession.token).toBe(session.token);
 
     authService.logout();
   });

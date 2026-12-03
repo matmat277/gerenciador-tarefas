@@ -197,25 +197,31 @@ export default function TarefaFormScreen() {
 
       <View style={styles.field}>
         <Text style={styles.label}>Atribuir para funcionário</Text>
-        <View style={styles.optionsWrap}>
-          {employees.map((employee) => (
-            <Pressable
-              key={employee.id}
-              style={[
-                styles.optionChip,
-                assignedToId === employee.id && styles.optionChipActive,
-              ]}
-              onPress={() => setAssignedToId(employee.id)}>
-              <Text
+        {employees.length === 0 ? (
+          <Text style={styles.emptyEmployeesText}>
+            Nenhuma funcionária cadastrada no sistema.
+          </Text>
+        ) : (
+          <View style={styles.optionsWrap}>
+            {employees.map((employee) => (
+              <Pressable
+                key={employee.id}
                 style={[
-                  styles.optionText,
-                  assignedToId === employee.id && styles.optionTextActive,
-                ]}>
-                {employee.name}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+                  styles.optionChip,
+                  assignedToId === employee.id && styles.optionChipActive,
+                ]}
+                onPress={() => setAssignedToId(employee.id)}>
+                <Text
+                  style={[
+                    styles.optionText,
+                    assignedToId === employee.id && styles.optionTextActive,
+                  ]}>
+                  {employee.name}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
       </View>
 
       {isEditing ? (
@@ -332,5 +338,9 @@ const styles = StyleSheet.create({
   },
   disabled: {
     opacity: 0.7,
+  },
+  emptyEmployeesText: {
+    fontSize: 13,
+    color: '#991B1B',
   },
 });

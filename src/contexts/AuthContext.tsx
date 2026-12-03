@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 
-import { USE_MOCK_API } from '@/src/services/api';
+import { setApiAuthToken, USE_MOCK_API } from '@/src/services/api';
 import { authService } from '@/src/services/authService';
 import type { User } from '@/src/types';
 
@@ -32,6 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [isRestoringSession, setIsRestoringSession] = useState(true);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
+  const [isSimulatedAuth, setIsSimulatedAuth] = useState(USE_MOCK_API);
 
   useEffect(() => {
     let isMounted = true;
@@ -44,19 +45,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return;
         }
 
-        const restoredUser = await authService.restoreSession(storedToken);
+        const restoredSession = await authService.restoreSession(storedToken);
+
+        await AsyncStorage.setItem(AUTH_TOKEN_KEY, restoredSession.token);
+        setApiAuthToken(restoredSession.token);
 
         if (isMounted) {
-          setToken(storedToken);
-          setUser(restoredUser);
+          setToken(restoredSession.token);
+          setUser(restoredSession.user);
+          setIsSimulatedAuth(restoredSession.isSimulated ?? USE_MOCK_API);
         }
       } catch {
-        // Token ausente, expirado ou inválido: limpa o armazenamento local.
+        // Token ausente, expirado ou inválido: limpa o armazenamento local e o Axios.
         await AsyncStorage.removeItem(AUTH_TOKEN_KEY);
         authService.logout();
+        setApiAuthToken(null);
         if (isMounted) {
           setToken(null);
           setUser(null);
+          setIsSimulatedAuth(USE_MOCK_API);
         }
       } finally {
         if (isMounted) {
@@ -77,8 +84,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const session = await authService.login(email, password);
       await AsyncStorage.setItem(AUTH_TOKEN_KEY, session.token);
+      setApiAuthToken(session.token);
       setToken(session.token);
       setUser(session.user);
+      setIsSimulatedAuth(session.isSimulated ?? USE_MOCK_API);
     } finally {
       setIsAuthenticating(false);
     }
@@ -87,8 +96,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     await AsyncStorage.removeItem(AUTH_TOKEN_KEY);
     authService.logout();
+    setApiAuthToken(null);
     setToken(null);
     setUser(null);
+    setIsSimulatedAuth(USE_MOCK_API);
   }, []);
 
   const value = useMemo<AuthContextValue>(
@@ -97,11 +108,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       token,
       isRestoringSession,
       isAuthenticating,
-      isSimulatedAuth: USE_MOCK_API,
+      isSimulatedAuth,
       signIn,
       signOut,
     }),
-    [user, token, isRestoringSession, isAuthenticating, signIn, signOut]
+    [
+      user,
+      token,
+      isRestoringSession,
+      isAuthenticating,
+      isSimulatedAuth,
+      signIn,
+      signOut,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

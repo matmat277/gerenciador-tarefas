@@ -1,6 +1,6 @@
-//concentra as transições de estado. 
+//concentra as transições de estado.
 // O funcionário não consegue concluir uma tarefa pendente diretamente, por exemplo.
-import type { Task, TaskStatus } from '@/src/types';
+import type { Task, TaskStatus, UserRole } from '@/src/types';
 
 export interface TaskActionOption {
   nextStatus: TaskStatus;
@@ -8,7 +8,7 @@ export interface TaskActionOption {
   variant: 'primary' | 'warning' | 'success';
 }
 
-const VALID_TRANSITIONS: Record<TaskStatus, TaskStatus[]> = {
+const VALID_EMPLOYEE_TRANSITIONS: Record<TaskStatus, TaskStatus[]> = {
   pendente: ['em_andamento'],
   em_andamento: ['interrompida', 'concluida'],
   interrompida: ['em_andamento'],
@@ -19,11 +19,27 @@ export function canTransitionTaskStatus(
   currentStatus: TaskStatus,
   nextStatus: TaskStatus
 ): boolean {
-  return VALID_TRANSITIONS[currentStatus].includes(nextStatus);
+  return VALID_EMPLOYEE_TRANSITIONS[currentStatus].includes(nextStatus);
 }
 
 /**
- * Retorna as ações permitidas para o funcionário conforme o estado atual da tarefa.
+ * O gerente possui controle total de status sobre qualquer tarefa atribuída.
+ * A funcionária segue estritamente as 4 transições operacionais de execução.
+ */
+export function canTransitionTaskStatusForRole(
+  role: UserRole,
+  currentStatus: TaskStatus,
+  nextStatus: TaskStatus
+): boolean {
+  if (role === 'gerente') {
+    return nextStatus !== currentStatus;
+  }
+
+  return canTransitionTaskStatus(currentStatus, nextStatus);
+}
+
+/**
+ * Retorna as ações permitidas para a funcionária conforme o estado atual da tarefa.
  * O atendimento ao cliente possui prioridade, permitindo interromper e retomar depois.
  */
 export function getAvailableEmployeeActions(
@@ -64,24 +80,86 @@ export function getAvailableEmployeeActions(
   }
 }
 
+/**
+ * Retorna ações rápidas de controle operacional para o gerente na listagem de tarefas.
+ */
+export function getAvailableManagerStatusActions(
+  status: TaskStatus
+): TaskActionOption[] {
+  switch (status) {
+    case 'pendente':
+      return [
+        {
+          nextStatus: 'em_andamento',
+          label: 'Iniciar',
+          variant: 'primary',
+        },
+        {
+          nextStatus: 'concluida',
+          label: 'Concluir',
+          variant: 'success',
+        },
+      ];
+    case 'em_andamento':
+      return [
+        {
+          nextStatus: 'interrompida',
+          label: 'Interromper',
+          variant: 'warning',
+        },
+        {
+          nextStatus: 'concluida',
+          label: 'Concluir',
+          variant: 'success',
+        },
+      ];
+    case 'interrompida':
+      return [
+        {
+          nextStatus: 'em_andamento',
+          label: 'Retomar',
+          variant: 'primary',
+        },
+        {
+          nextStatus: 'concluida',
+          label: 'Concluir',
+          variant: 'success',
+        },
+      ];
+    case 'concluida':
+      return [
+        {
+          nextStatus: 'pendente',
+          label: 'Reabrir',
+          variant: 'primary',
+        },
+      ];
+  }
+}
+
 export function applyTaskStatusTransition(
   task: Task,
   nextStatus: TaskStatus,
-  interruptionReason?: string
+  interruptionReason?: string,
+  role: UserRole = 'funcionario'
 ): Task {
-  if (!canTransitionTaskStatus(task.status, nextStatus)) {
+  if (!canTransitionTaskStatusForRole(role, task.status, nextStatus)) {
     throw new Error(
       `Transição inválida de "${task.status}" para "${nextStatus}".`
     );
   }
 
+  const resolvedReason =
+    nextStatus === 'interrompida'
+      ? role === 'funcionario'
+        ? 'Atendimento prioritário ao cliente'
+        : interruptionReason?.trim() || 'Interrompida pelo gerente'
+      : undefined;
+
   return {
     ...task,
     status: nextStatus,
-    interruptionReason:
-      nextStatus === 'interrompida'
-        ? interruptionReason?.trim() || 'Atendimento prioritário ao cliente'
-        : undefined,
+    interruptionReason: resolvedReason,
     updatedAt: new Date().toISOString(),
   };
 }

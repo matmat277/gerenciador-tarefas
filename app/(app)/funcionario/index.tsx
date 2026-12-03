@@ -69,9 +69,8 @@ export default function FuncionarioTarefasScreen() {
             : undefined,
       });
 
-      setTasks((prev) =>
-        prev.map((item) => (item.id === updated.id ? updated : item))
-      );
+      const refreshed = await taskService.getAll(user);
+      setTasks(refreshed);
       setFeedback(
         `Tarefa "${updated.title}" atualizada para ${TASK_STATUS_LABEL[updated.status]}.`
       );
@@ -97,15 +96,28 @@ export default function FuncionarioTarefasScreen() {
           <Text style={styles.name}>{user?.name}</Text>
           <Text style={styles.email}>{user?.email}</Text>
         </View>
-        <Pressable style={styles.logoutButton} onPress={signOut}>
-          <Text style={styles.logoutText}>Sair</Text>
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable
+            style={[styles.refreshButton, loading && styles.disabled]}
+            disabled={loading}
+            onPress={loadMyTasks}>
+            {loading ? (
+              <ActivityIndicator size="small" color="#334155" />
+            ) : (
+              <Text style={styles.refreshText}>Atualizar</Text>
+            )}
+          </Pressable>
+          <Pressable style={styles.logoutButton} onPress={signOut}>
+            <Text style={styles.logoutText}>Sair</Text>
+          </Pressable>
+        </View>
       </View>
 
       <View style={styles.priorityNotice}>
         <Text style={styles.priorityText}>
-          Atendimento aos clientes tem prioridade: interrompa uma tarefa em
-          andamento quando precisar atender e retome quando finalizar.
+          Atendimento aos clientes tem prioridade: você pode iniciar, concluir,
+          interromper exclusivamente para atender um cliente e retomar suas
+          tarefas atribuídas.
         </Text>
       </View>
 
@@ -120,6 +132,8 @@ export default function FuncionarioTarefasScreen() {
         data={tasks}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
+        refreshing={loading}
+        onRefresh={loadMyTasks}
         ListEmptyComponent={
           <EmptyListView
             title="Você não possui tarefas atribuídas"
@@ -201,6 +215,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 8,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  refreshButton: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+  },
+  refreshText: {
+    color: '#334155',
+    fontWeight: '600',
+    fontSize: 13,
+  },
+  disabled: {
+    opacity: 0.6,
   },
   logoutText: {
     color: '#B91C1C',

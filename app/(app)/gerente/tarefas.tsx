@@ -1,9 +1,8 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
-  Alert,
+  ActivityIndicator,
   FlatList,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -16,10 +15,14 @@ import {
   LoadingView,
 } from '@/src/components/StateFeedback';
 import { TaskCard } from '@/src/components/TaskCard';
-import { TASK_STATUS_OPTIONS } from '@/src/constants/operations';
+import {
+  TASK_STATUS_LABEL,
+  TASK_STATUS_OPTIONS,
+} from '@/src/constants/operations';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { taskService } from '@/src/services/taskService';
 import type { Task, TaskStatus } from '@/src/types';
+import { getAvailableManagerStatusActions } from '@/src/utils/taskRules';
 
 type FilterValue = 'todas' | TaskStatus;
 
@@ -29,6 +32,7 @@ export default function GerenteTarefasScreen() {
   const [filter, setFilter] = useState<FilterValue>('todas');
   const [loading, setLoading] = useState(true);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -62,15 +66,48 @@ export default function GerenteTarefasScreen() {
     return tasks.filter((task) => task.status === filter);
   }, [tasks, filter]);
 
+  async function handleStatusChange(task: Task, nextStatus: TaskStatus) {
+    if (!user) return;
+    setBusyTaskId(task.id);
+    setError(null);
+    setFeedback(null);
+
+    try {
+      const updated = await taskService.updateStatus(user, task, {
+        status: nextStatus,
+        interruptionReason:
+          nextStatus === 'interrompida'
+            ? 'Interrompida pelo gerente'
+            : undefined,
+      });
+
+      const refreshed = await taskService.getAll(user);
+      setTasks(refreshed);
+      setFeedback(
+        `Status de "${updated.title}" alterado para ${TASK_STATUS_LABEL[updated.status]}.`
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível atualizar o status da tarefa.'
+      );
+    } finally {
+      setBusyTaskId(null);
+    }
+  }
+
   async function performDelete(taskId: string) {
     if (!user) return;
     setBusyTaskId(taskId);
+    setConfirmDeleteId(null);
     setError(null);
     setFeedback(null);
 
     try {
       await taskService.remove(user, taskId);
-      setTasks((prev) => prev.filter((item) => item.id !== taskId));
+      const refreshed = await taskService.getAll(user);
+      setTasks(refreshed);
       setFeedback('Tarefa removida com sucesso.');
     } catch (err) {
       setError(
@@ -79,31 +116,6 @@ export default function GerenteTarefasScreen() {
     } finally {
       setBusyTaskId(null);
     }
-  }
-
-  function handleDelete(task: Task) {
-    if (Platform.OS === 'web') {
-      const confirmed = window.confirm(
-        `Deseja realmente excluir a tarefa "${task.title}"?`
-      );
-      if (confirmed) {
-        performDelete(task.id);
-      }
-      return;
-    }
-
-    Alert.alert(
-      'Excluir tarefa',
-      `Deseja realmente excluir "${task.title}"?`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Excluir',
-          style: 'destructive',
-          onPress: () => performDelete(task.id),
-        },
-      ]
-    );
   }
 
   if (loading && tasks.length === 0) {
@@ -118,8 +130,15 @@ export default function GerenteTarefasScreen() {
           onPress={() => router.push('/(app)/gerente/tarefa-form')}>
           <Text style={styles.newButtonText}>+ Nova Tarefa</Text>
         </Pressable>
-        <Pressable style={styles.refreshButton} onPress={loadTasks}>
-          <Text style={styles.refreshButtonText}>Atualizar</Text>
+        <Pressable
+          style={[styles.refreshButton, loading && styles.disabled]}
+          disabled={loading}
+          onPress={loadTasks}>
+          {loading ? (
+            <ActivityIndicator size="small" color="#334155" />
+          ) : (
+            <Text style={styles.refreshButtonText}>Atualizar</Text>
+          )}
         </Pressable>
       </View>
 
@@ -169,6 +188,8 @@ export default function GerenteTarefasScreen() {
         data={filteredTasks}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
+        refreshing={loading}
+        onRefresh={loadTasks}
         ListEmptyComponent={
           <EmptyListView
             title="Nenhuma tarefa encontrada"
@@ -177,27 +198,64 @@ export default function GerenteTarefasScreen() {
         }
         renderItem={({ item }) => {
           const isBusy = busyTaskId === item.id;
+          const isConfirmingDelete = confirmDeleteId === item.id;
+          const statusActions = getAvailableManagerStatusActions(item.status);
           return (
             <TaskCard task={item}>
-              <Pressable
-                style={styles.editButton}
-                disabled={isBusy}
-                onPress={() =>
-                  router.push({
-                    pathname: '/(app)/gerente/tarefa-form',
-                    params: { id: item.id },
-                  })
-                }>
-                <Text style={styles.editButtonText}>Editar / Atribuir</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.deleteButton, isBusy && styles.disabled]}
-                disabled={isBusy}
-                onPress={() => handleDelete(item)}>
-                <Text style={styles.deleteButtonText}>
-                  {isBusy ? 'Excluindo...' : 'Excluir'}
-                </Text>
-              </Pressable>
+              {isBusy ? (
+                <ActivityIndicator size="small" color="#0284C7" />
+              ) : isConfirmingDelete ? (
+                <>
+                  <Pressable
+                    style={styles.confirmDeleteButton}
+                    onPress={() => performDelete(item.id)}>
+                    <Text style={styles.confirmDeleteText}>
+                      Confirmar exclusão
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.cancelButton}
+                    onPress={() => setConfirmDeleteId(null)}>
+                    <Text style={styles.cancelButtonText}>Cancelar</Text>
+                  </Pressable>
+                </>
+              ) : (
+                <>
+                  {statusActions.map((action) => (
+                    <Pressable
+                      key={action.nextStatus}
+                      style={[
+                        styles.statusButton,
+                        action.variant === 'warning' && styles.warningButton,
+                        action.variant === 'success' && styles.successButton,
+                      ]}
+                      onPress={() => handleStatusChange(item, action.nextStatus)}>
+                      <Text
+                        style={[
+                          styles.statusButtonText,
+                          action.variant === 'warning' && styles.warningText,
+                        ]}>
+                        {action.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                  <Pressable
+                    style={styles.editButton}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/(app)/gerente/tarefa-form',
+                        params: { id: item.id },
+                      })
+                    }>
+                    <Text style={styles.editButtonText}>Editar / Atribuir</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.deleteButton}
+                    onPress={() => setConfirmDeleteId(item.id)}>
+                    <Text style={styles.deleteButtonText}>Excluir</Text>
+                  </Pressable>
+                </>
+              )}
             </TaskCard>
           );
         }}
@@ -292,6 +350,28 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 8,
   },
+  statusButton: {
+    backgroundColor: '#0284C7',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  warningButton: {
+    backgroundColor: '#FFEDD5',
+    borderWidth: 1,
+    borderColor: '#FB923C',
+  },
+  successButton: {
+    backgroundColor: '#16A34A',
+  },
+  statusButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  warningText: {
+    color: '#9A3412',
+  },
   editButtonText: {
     color: '#0369A1',
     fontWeight: '700',
@@ -306,6 +386,28 @@ const styles = StyleSheet.create({
   deleteButtonText: {
     color: '#B91C1C',
     fontWeight: '700',
+    fontSize: 13,
+  },
+  confirmDeleteButton: {
+    backgroundColor: '#DC2626',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  confirmDeleteText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  cancelButton: {
+    backgroundColor: '#E2E8F0',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  cancelButtonText: {
+    color: '#334155',
+    fontWeight: '600',
     fontSize: 13,
   },
   disabled: {

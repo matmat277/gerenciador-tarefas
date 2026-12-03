@@ -1,4 +1,11 @@
-import type { AuthSession, User } from '@/src/types';
+import type {
+  AuthSession,
+  PocketBaseAuthResponse,
+  PocketBaseUserRecord,
+  PocketBaseUserRole,
+  User,
+  UserRole,
+} from '@/src/types';
 
 import {
   api,
@@ -7,6 +14,25 @@ import {
   USE_MOCK_API,
 } from './api';
 import { mockRepository } from './mockRepository';
+
+function mapPocketBaseRole(role: PocketBaseUserRole): UserRole {
+  if (role === 'gerente') {
+    return 'gerente';
+  }
+  if (role === 'funcionaria') {
+    return 'funcionario';
+  }
+  throw new Error('Perfil de usuário inválido retornado pelo servidor.');
+}
+
+function mapPocketBaseUser(record: PocketBaseUserRecord): User {
+  return {
+    id: record.id,
+    name: record.name,
+    email: record.email,
+    role: mapPocketBaseRole(record.role),
+  };
+}
 
 export const authService = {
   async login(email: string, password: string): Promise<AuthSession> {
@@ -17,27 +43,57 @@ export const authService = {
     }
 
     try {
-      const { data } = await api.post<AuthSession>('/auth/login', {
-        email,
-        password,
-      });
+      const { data } = await api.post<PocketBaseAuthResponse>(
+        '/api/collections/users/auth-with-password',
+        {
+          identity: email.trim(),
+          password,
+        }
+      );
+
       setApiAuthToken(data.token);
-      return { ...data, isSimulated: false };
+
+      return {
+        token: data.token,
+        user: mapPocketBaseUser(data.record),
+        isSimulated: false,
+      };
     } catch (error) {
+      setApiAuthToken(null);
       throw new Error(extractApiErrorMessage(error));
     }
   },
 
-  async restoreSession(token: string): Promise<User> {
+  async restoreSession(token: string): Promise<AuthSession> {
     setApiAuthToken(token);
 
     if (USE_MOCK_API) {
-      return mockRepository.getSessionUser(token);
+      const user = await mockRepository.getSessionUser(token);
+      return {
+        token,
+        user,
+        isSimulated: true,
+      };
     }
 
     try {
-      const { data } = await api.get<User>('/auth/me');
-      return data;
+      const { data } = await api.post<PocketBaseAuthResponse>(
+        '/api/collections/users/auth-refresh',
+        undefined,
+        {
+          headers: {
+            Authorization: token,
+          },
+        }
+      );
+
+      setApiAuthToken(data.token);
+
+      return {
+        token: data.token,
+        user: mapPocketBaseUser(data.record),
+        isSimulated: false,
+      };
     } catch (error) {
       setApiAuthToken(null);
       throw new Error(extractApiErrorMessage(error));

@@ -274,7 +274,8 @@ export const mockRepository = {
     const updated = applyTaskStatusTransition(
       current,
       payload.status,
-      payload.interruptionReason
+      payload.interruptionReason,
+      actor.role
     );
 
     tasksStore = tasksStore.map((t) => (t.id === taskId ? updated : t));

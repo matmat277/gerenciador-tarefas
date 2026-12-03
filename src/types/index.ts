@@ -61,3 +61,63 @@ export interface UpdateTaskStatusPayload {
   status: TaskStatus;
   interruptionReason?: string;
 }
+
+/**
+ * Contratos alinhados às coleções reais do PocketBase (v0.43.0).
+ */
+export type PocketBaseUserRole = 'gerente' | 'funcionaria';
+
+export type PocketBaseTaskModality = 'baldes' | 'picolés' | 'atendimento';
+
+export interface PocketBaseRecordBase {
+  id: string;
+  created: string;
+  updated: string;
+  collectionId?: string;
+  collectionName?: string;
+}
+
+export interface PocketBaseUserRecord extends PocketBaseRecordBase {
+  email: string;
+  name: string;
+  role: PocketBaseUserRole;
+  verified?: boolean;
+  emailVisibility?: boolean;
+}
+
+export interface PocketBaseTaskExpand {
+  assignedToId?: PocketBaseUserRecord;
+}
+
+export interface PocketBaseTaskRecord extends PocketBaseRecordBase {
+  title: string;
+  description: string;
+  status: TaskStatus;
+  modality: PocketBaseTaskModality;
+  assignedToId: string;
+  expand?: PocketBaseTaskExpand;
+}
+
+export interface PocketBaseListResponse<T> {
+  page: number;
+  perPage: number;
+  totalItems: number;
+  totalPages: number;
+  items: T[];
+}
+
+export interface PocketBaseAuthResponse {
+  token: string;
+  record: PocketBaseUserRecord;
+}
+
+export interface PocketBaseFieldError {
+  code?: string;
+  message?: string;
+}
+
+export interface PocketBaseErrorResponse {
+  code?: number;
+  message?: string;
+  data?: Record<string, PocketBaseFieldError>;
+}

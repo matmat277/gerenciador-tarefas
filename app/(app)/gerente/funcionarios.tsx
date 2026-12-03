@@ -60,6 +60,8 @@ export default function GerenteFuncionariosScreen() {
         data={employees}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
+        refreshing={loading}
+        onRefresh={loadData}
         ListEmptyComponent={
           <EmptyListView
             title="Nenhum funcionário cadastrado"

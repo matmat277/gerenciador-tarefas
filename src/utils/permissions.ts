@@ -35,7 +35,7 @@ export function canUpdateTaskStatus(user: User | null, task: Task): boolean {
 export function assertCanManageTasks(user: User | null): asserts user is User {
   if (!canManageTasks(user)) {
     throw new PermissionError(
-      'Acesso negado: apenas gerentes podem gerenciar tarefas e atribuições.'
+      'Acesso negado: apenas gerentes podem criar, descrever, atribuir ou excluir tarefas.'
     );
   }
 }

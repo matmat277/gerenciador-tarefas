@@ -47,21 +47,25 @@ const tarefaBruno: Task = {
 };
 
 describe('Validação de permissões por perfil', () => {
-  it('permite que o gerente gerencie tarefas e visualize funcionários', () => {
+  it('permite que o gerente gerencie tarefas, visualize funcionários e altere qualquer tarefa', () => {
     expect(() => assertCanManageTasks(gerente)).not.toThrow();
     expect(() => assertCanViewEmployees(gerente)).not.toThrow();
+    expect(() => assertCanUpdateTaskStatus(gerente, tarefaAna)).not.toThrow();
+    expect(() =>
+      assertCanUpdateTaskStatus(gerente, tarefaBruno)
+    ).not.toThrow();
     expect(filterVisibleTasks(gerente, [tarefaAna, tarefaBruno])).toHaveLength(
       2
     );
   });
 
-  it('impede que funcionários criem, editem, excluam tarefas ou listem funcionários', () => {
+  it('impede que funcionárias criem, editem, descrevam, atribuam, excluam ou listem funcionários', () => {
     expect(() => assertCanManageTasks(ana)).toThrow(PermissionError);
     expect(() => assertCanViewEmployees(ana)).toThrow(PermissionError);
     expect(() => assertCanManageTasks(null)).toThrow(PermissionError);
   });
 
-  it('permite que funcionário atualize apenas suas próprias tarefas', () => {
+  it('permite que funcionária atualize o andamento apenas das suas próprias tarefas', () => {
     expect(() => assertCanUpdateTaskStatus(ana, tarefaAna)).not.toThrow();
     expect(() => assertCanUpdateTaskStatus(ana, tarefaBruno)).toThrow(
       PermissionError
